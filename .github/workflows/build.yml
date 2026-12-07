@@ -1,0 +1,75 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      include_irdb:
+        description: "Include probonopd/irdb codes (needs its attribution + a notice issue on that repo)"
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      BUNDLE_ID: com.alessio.irforge
+      DEVELOPMENT_TEAM: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test protocol encoders
+        run: python tools/test_irproto.py
+
+      - name: Fetch code databases
+        run: |
+          git clone --depth 1 https://github.com/Lucaslhm/Flipper-IRDB /tmp/Flipper-IRDB
+          if [ "${{ inputs.include_irdb || vars.INCLUDE_IRDB }}" = "true" ]; then
+            git clone --depth 1 https://github.com/probonopd/irdb /tmp/irdb
+          fi
+
+      - name: Build codes.sqlite
+        run: |
+          IRDB_ARG=""
+          if [ -d /tmp/irdb ]; then IRDB_ARG="--irdb /tmp/irdb"; fi
+          python tools/build_db.py --flipper /tmp/Flipper-IRDB $IRDB_ARG --out App/Resources/codes.sqlite
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen xcbeautify
+          xcodegen generate
+
+      - name: Run unit tests
+        run: |
+          SIM=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devs = json.load(sys.stdin)['devices']
+          ios = [(r, d) for r, ds in devs.items() if 'iOS' in r for d in ds if d['name'].startswith('iPhone')]
+          ios.sort(key=lambda x: x[0])
+          print(ios[-1][1]['udid'])")
+          xcodebuild test -project IRForge.xcodeproj -scheme IRForge \
+            -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO | xcbeautify
+
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild archive -project IRForge.xcodeproj -scheme IRForge -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/IRForge.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | xcbeautify
+          mkdir -p build/Payload
+          cp -R build/IRForge.xcarchive/Products/Applications/IRForge.app build/Payload/
+          (cd build && zip -qr IRForge.ipa Payload)
+          ls -lh build/IRForge.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IRForge-unsigned-ipa
+          path: build/IRForge.ipa
