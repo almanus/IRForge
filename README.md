@@ -2,6 +2,13 @@
 
 An iPhone IR remote app for the Ocrustar USB-C IR dongle (audio-driven on iOS).
 
+> **Status: work in progress.** The app was written on Windows and has **not been compiled on a Mac or run on a
+> phone yet**, and a few screens are still missing (see [HANDOFF.md](HANDOFF.md)). There is no download to install
+> yet. If you want to help, build it with the steps under *Building* below.
+
+**You need:** an iPhone with USB-C (iOS 17+), an Ocrustar USB-C IR dongle, and an Apple ID to sideload the app
+(a free one works, but the install expires after 7 days).
+
 ## What it does
 
 - **Model lookup**: type a brand and/or model (or scan the label with the camera). Fuzzy matching ignores screen size and region suffixes (`55UN7300AUD` finds `65UN7300PUF`), and remote model numbers (`BN59-…`, `AKB…`) work too.
@@ -28,8 +35,10 @@ Every signal is encoded to timings by `tools/irproto.py` and de-duplicated by de
 
 ## Building (no Mac needed)
 
-1. Push this folder to a GitHub repo (private is fine).
-2. The **Build IPA** workflow runs on a macOS runner. It builds the database, generates the Xcode project with XcodeGen, runs the unit tests, and uploads an unsigned `IRForge.ipa` artifact.
-3. Download the artifact and sign + install it with [Sideloadly](https://sideloadly.io) using your developer Apple ID.
+1. Fork or clone this repo on GitHub.
+2. Open the **Actions** tab, pick **Build IPA** and press **Run workflow**. It runs on a macOS runner: it builds the database, generates the Xcode project with XcodeGen, runs the unit tests, and uploads an unsigned `IRForge.ipa` artifact.
+3. Download the artifact and sign + install it with [Sideloadly](https://sideloadly.io) using your Apple ID.
+
+With a Mac you can instead run `./scripts/mac_build.sh` (see [HANDOFF.md](HANDOFF.md)).
 
 Locally (Python only): `python tools/test_irproto.py`, `python tools/build_db.py --flipper <path> --out App/Resources/codes.sqlite`.
